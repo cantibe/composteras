@@ -100,6 +100,12 @@ function draw(){
  $('ls').innerHTML=f.length?f.sort((a,b)=>a[4].localeCompare(b[4],'es')||a[2].localeCompare(b[2],'es')).map((r,i)=>'<li tabindex="0" data-k="'+esc(r[5]+r[2])+'"><span>'+esc(r[2])+'</span><small>'+esc(r[4])+'</small></li>').join(''):'<li>No hay composteras con estos filtros. Prueba quitar alguno.</li>';
  $('ls').querySelectorAll('li[data-k]').forEach(el=>{const go=()=>{const m=markers.get(el.dataset.k);if(m){map.setView(m.getLatLng(),15);m.openPopup()}};el.onclick=go;el.onkeydown=e=>{if(e.key==='Enter')go()}});
 }
+// Comuna recibida desde ArcGIS Dashboard: index.html?comuna=Nombre
+const pc=(new URLSearchParams(location.search).get('comuna')||'').trim();
+if(pc){const k=s=>norm(s).replace(/\s+/g,'');
+ let c=[...new Set(D.map(r=>r[4]))].find(x=>k(x)===k(pc));
+ if(!c){c=pc;const o=document.createElement('option');o.value=o.textContent=c;$('cm').appendChild(o)}
+ st.com=c;$('cm').value=c}
 draw();
-map.fitBounds(L.latLngBounds(D.map(r=>[r[0],r[1]])).pad(.1));
+if(!st.com||!D.some(r=>r[4]===st.com))map.fitBounds(L.latLngBounds(D.map(r=>[r[0],r[1]])).pad(.1));
 </script></body></html>
