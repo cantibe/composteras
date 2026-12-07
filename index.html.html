@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Red de composteras - Región Metropolitana</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+:root{--bg:#f3f6f4;--card:#fff;--ink:#17261f;--mut:#5d6f66;--line:#d9e2dc;--c0:#1f7a5c;--c1:#e0a526;--c2:#2f6db3;--c3:#8a5fa8}
+@media(prefers-color-scheme:dark){:root{--bg:#121a16;--card:#1b261f;--ink:#e8f0eb;--mut:#9db0a5;--line:#2c3c33}}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{font:14px/1.4 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:10px}
+.app{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);gap:10px;height:calc(100% - 0px);min-height:560px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px;min-height:0}
+.col{display:flex;flex-direction:column;gap:10px;min-height:0}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.k b{display:block;font-size:26px;line-height:1.1}.k span{color:var(--mut);font-size:12px}
+.filters{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+select,input{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--ink)}
+.chip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:3px 10px;cursor:pointer;font:inherit;display:flex;gap:6px;align-items:center}
+.chip i{width:10px;height:10px;border-radius:50%}.chip[aria-pressed=false]{opacity:.45}
+.chip:focus-visible,select:focus-visible,input:focus-visible,.bar:focus-visible,li:focus-visible{outline:2px solid var(--c2);outline-offset:1px}
+#map{flex:1;min-height:300px;border-radius:4px}
+h2{font-size:13px;margin:0 0 6px;font-weight:650}
+.bar{display:grid;grid-template-columns:110px 1fr 24px;gap:6px;align-items:center;cursor:pointer;padding:1px 0;font-size:12px}
+.bar div{background:var(--line);height:10px;border-radius:2px}.bar div i{display:block;height:100%;background:var(--c0);border-radius:2px}
+.bar.on{font-weight:700}.bar.on div i{background:var(--c2)}
+.side{overflow:auto;flex:1}
+.donut{display:flex;gap:12px;align-items:center}
+#dn{width:84px;height:84px;border-radius:50%;flex:none}
+#dn span{display:block;width:100%;height:100%;border-radius:50%;background:radial-gradient(var(--card) 52%,transparent 53%)}
+ul{list-style:none;margin:0;padding:0;overflow:auto;max-height:100%}
+li{padding:4px 2px;border-bottom:1px solid var(--line);cursor:pointer;display:flex;justify-content:space-between;gap:8px}
+li small{color:var(--mut);white-space:nowrap}
+.listc{flex:1;display:flex;flex-direction:column;min-height:140px}
+.leaflet-container{font:inherit}
+.note{color:var(--mut);font-size:11px}
+@media(max-width:760px){body{padding:6px}.app{grid-template-columns:1fr;height:auto}.kpis{grid-template-columns:repeat(2,1fr)}#map{min-height:340px}.listc{max-height:260px}}
+</style></head><body>
+<div class="app">
+ <div class="col">
+  <div class="card kpis" aria-live="polite">
+   <div class="k"><b id="k1">-</b><span>composteras</span></div>
+   <div class="k"><b id="k2">-</b><span>comunas</span></div>
+   <div class="k"><b id="k3">-</b><span>en establecimientos educacionales</span></div>
+   <div class="k"><b id="k4">-</b><span>en organizaciones comunitarias</span></div>
+  </div>
+  <div class="card filters" id="flt">
+   <input id="q" type="search" placeholder="Buscar institución o código" aria-label="Buscar institución o código" style="flex:1;min-width:150px">
+   <select id="cm" aria-label="Comuna"><option value="">Todas las comunas</option></select>
+  </div>
+  <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:340px"><div id="map" role="application" aria-label="Mapa de composteras"></div>
+   <div class="note" style="margin-top:6px">Los hogares particulares se muestran con una ubicación aproximada para proteger la privacidad.</div></div>
+ </div>
+ <div class="col">
+  <div class="card"><h2>Por tipo de organización</h2><div class="donut"><div id="dn"><span></span></div><div id="lg" style="display:flex;flex-direction:column;gap:4px"></div></div></div>
+  <div class="card"><h2>Composteras por comuna <span class="note">(clic para filtrar)</span></h2><div class="side" id="bars" style="max-height:230px"></div></div>
+  <div class="card listc"><h2>Listado <span class="note" id="cnt"></span></h2><ul id="ls"></ul></div>
+ </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+// [lat, lon, nombre, tipo, comuna, codigo] - datos anonimizados (sin nombres de personas, RUT, correo ni teléfono)
+const D=[[-33.49457,-70.71077,"Escuela Los Cerrillos",0,"Cerrillos","C0025"],[-33.50677,-70.73387,"Lothar Kommer Bruger",0,"Cerrillos","C0026"],[-33.482,-70.69285,"Escuela D33 Pedro Aguirre Cerd",0,"Cerrillos","C0027"],[-33.39258,-70.65058,"Escuela Sargento Segundo N°108",0,"Recoleta","C0028"],[-33.41244,-70.63711,"Escuela Rafael Valentín Valdivieso",0,"Recoleta","C0029"],[-33.54471,-70.65846,"Sala Cuna Aitué",1,"La Cisterna","C0030"],[-33.47724,-70.60743,"Colegio José Bernardo Suárez",0,"Macul","C0031"],[-33.49435,-70.59774,"Julio Montt Salamanca",0,"Macul","C0032"],[-33.51854,-70.66807,"Escuela Esperanza Joven",0,"La Cisterna","C0033"],[-33.53745,-70.63809,"Centro educacional Purkuyen",0,"San Ramón","C0034"],[-33.54092,-70.67735,"Colegio Antu",0,"La Cisterna","C0035"],[-33.45324,-70.53315,"Sala Cuna Cundali",1,"La Reina","C0036"],[-33.54983,-70.63332,"Jardin Infantil \"Crecer con amor\"",1,"San Ramón","C0037"],[-33.55033,-70.64476,"Escuela Básica Alivén",0,"San Ramón","C0038"],[-33.41604,-70.53474,"Colegio Diferencial Paul Harris",0,"Las Condes","C0039"],[-33.38535,-70.76145,"Escuela Lo Boza",0,"Pudahuel","C0040"],[-33.44105,-70.7414,"Escuela Melvin Jones",0,"Pudahuel","C0041"],[-33.19626,-70.67408,"Escuela Básica Premio Nobel Pablo Neruda",0,"Colina","C0042"],[-33.18947,-70.66206,"Colegio San Antonio de Colina",0,"Colina","C0043"],[-33.26529,-70.75513,"Escuela Santa Rosa de Lampa",0,"Lampa","C0044"],[-33.40396,-70.73911,"Colegio Jacaranda",0,"Renca","C0045"],[-33.46081,-70.67235,"Escuela República de Haití",0,"Santiago","C0046"],[-33.38825,-70.55024,"Liceo Bicentenario Amanda Labarca",0,"Vitacura","C0047"],[-33.44255,-70.67796,"Escuela Básica República de Panamá",0,"Santiago","C0048"],[-33.4254,-70.74205,"Escuela Sargento Candelaria",0,"Cerro Navia","C0049"],[-33.42757,-70.72322,"Corporación Educacional Robert Kennedy",0,"Cerro Navia","C0050"],[-33.43148,-70.6864,"Escuela Reino de Noruega",0,"Quinta Normal","C0051"],[-33.53777,-70.5544,"Colegio Contémpora de La Florida",0,"La Florida","C0052"],[-33.51215,-70.56493,"Colegio Cristiano Emmanuel",0,"La Florida","C0053"],[-33.47218,-70.54764,"Escuela de Lenguaje Sembrando Palabras",0,"Peñalolén","C0054"],[-33.58372,-70.56376,"Colegio Monte de Asís",0,"Puente Alto","C0055"],[-33.63201,-70.62301,"Jardín infantil Raíz de Sueños",1,"Puente Alto","C0056"],[-33.46287,-70.70826,"Hogar particular",3,"Estación Central","C0103"],[-33.49286,-70.58957,"Hogar particular",3,"Macul","C0104"],[-33.39473,-70.6635,"Hogar particular",3,"Conchalí","C0105"],[-33.38639,-70.66147,"Hogar particular",3,"Conchalí","C0106"],[-33.37998,-70.68456,"Hogar particular",3,"Conchalí","C0107"],[-33.39907,-70.56472,"Hogar particular",3,"Las Condes","C0108"],[-33.36682,-70.7368,"Hogar particular",3,"Quilicura","C0109"],[-33.35722,-70.7366,"Colegio Palmares de Quilicura",0,"Quilicura","C0110"],[-33.36934,-70.72417,"Colegio Santa Bárbara",0,"Quilicura","C0111"],[-33.00937,-70.89257,"Escuela Básica G345 Rungue",0,"Tiltil","C0112"],[-33.30538,-70.85181,"Escuela Norma González Guerra",0,"Lampa","C0113"],[-33.43016,-70.67578,"Hogar particular",3,"Santiago","C0114"],[-33.46798,-70.62085,"Hogar particular",3,"Ñuñoa","C0116"],[-33.45027,-70.6387,"Hogar particular",3,"Santiago","C0116"],[-33.40431,-70.72998,"Escuela Rebeca Matte Bello",0,"Renca","C0118"],[-33.41469,-70.76288,"Escuela Especial Sargento Candelaria",0,"Cerro Navia","C0119"],[-33.45155,-70.71167,"Escuela Particular Frings College",0,"Lo Prado","C0120"],[-33.44968,-70.72983,"Colegio Bau",0,"Lo Prado","C0121"],[-33.42715,-70.71021,"Escuela Calicanto",0,"Quinta Normal","C0122"],[-33.41887,-70.71423,"Escuela Antumalal",0,"Quinta Normal","C0123"],[-33.36801,-70.63522,"Hogar particular",3,"Huechuraba","C0124"],[-33.5376,-70.67732,"Jardín Infantil Manuel Ballesteros",1,"La Cisterna","C0127"],[-33.59319,-70.60927,"Jardín Infantil Millaray",1,"La Pintana","C0128"],[-33.47283,-70.5543,"Hogar particular",3,"Peñalolén","C0129"],[-33.47573,-70.53925,"Hogar particular",3,"Peñalolén","C0130"],[-33.69118,-70.57806,"Escuela Lo Arcaya",0,"Pirque","C0131"],[-33.63811,-70.57525,"Liceo el Llano",0,"Pirque","C0132"],[-33.72181,-70.5498,"Escuela lo arcaya",0,"Pirque","C0133"],[-33.62694,-70.58713,"La Palmerita",1,"Puente Alto","C0134"],[-33.46245,-70.61943,"Hogar particular",3,"Ñuñoa","C0141"],[-33.54709,-70.59797,"Colegio Licarayén",0,"La Florida","C0142"],[-33.54501,-70.59626,"Colegio John Paul School",0,"La Florida","C0158"],[-33.35576,-70.50186,"Jardín Infantil Los Manzanos",1,"Lo Barnechea","C0191"],[-33.51398,-70.56613,"Liceo Nuevo Amanecer",0,"La Florida","C0192"],[-33.58477,-70.62744,"Centro Educacional Santa Rosa del Sur",0,"La Pintana","C0193"],[-33.55709,-70.61984,"Colegio Alma Mater",0,"La Granja","C0194"],[-33.41055,-70.66231,"Liceo San Francisco de Quito",0,"Independencia","C0200"],[-33.37641,-70.6229,"Hogar particular",3,"Huechuraba","C108"],[-33.53806,-70.65246,"Comité de Mejoramiento de la Vivienda Vecinos Unidos",2,"La Cisterna","C0426"],[-33.36916,-70.72099,"Observatorio de Humedales Küla Kura",2,"Quilicura","C0427"],[-33.51224,-70.78287,"Junta de Vecinos Villa San Luis I",2,"Maipú","C0428"],[-33.50337,-70.74698,"Club social deportivo y cultural New Kalidor Dance",2,"Maipú","C0429"],[-33.47184,-70.55348,"Junta de Vecinos Villa Real Audiencia",2,"Peñalolén","C0430"],[-33.56795,-70.58629,"Comité de Adelanto Proyecto Nuevo Futuro",2,"La Florida","C0431"],[-33.67148,-70.92937,"Agrupación de Mujeres Domo Deuman",2,"(sin dato)","C0432"],[-33.60445,-70.79444,"Junta de Vecinos San Ignacio",2,"(sin dato)","C0433"],[-33.80535,-70.72752,"Junta de Vecinos Los Rios Estrella de Belen",2,"Paine","C0434"],[-33.63799,-70.5749,"Organización Huertos de Pirque",2,"Pirque","C0435"],[-33.72025,-70.55298,"Junta de Vecinos Sector Las Bodegas",2,"Pirque","C0436"],[-33.71034,-70.53426,"Comité de Adelanto Aguas Claras",2,"Pirque","C0437"],[-33.57532,-70.6658,"Junta de Vecinos El Yacimiento",2,"El Bosque","C0438"],[-33.50667,-70.62395,"Junta de Vecinos Nor Poniente Block 24 al 30",2,"San Joaquín","C0439"],[-33.57527,-70.57975,"Junta De Vecinos Josefina Martinez",2,"Puente Alto","C0448"],[-33.59848,-70.55885,"Club de Adulto Mayor Vivir Tiempos Felices",2,"Puente Alto","C0449"],[-33.5372,-70.68079,"Consejo Vecinal de Desarrollo Barrio María Eugenia",2,"La Cisterna","C0450"],[-33.55146,-70.55697,"Fundación Cultural PANGEART",2,"Puente Alto","C0601"],[-33.54301,-70.61617,"Junta de Vecinos Ignacio Serrano y Porvenir I y II",2,"La Granja","C0602"],[-33.57496,-70.67351,"Comité de Salud Grupo de Salud Circulo de Mujeres",2,"El Bosque","C0603"],[-33.55298,-70.65923,"Junta de Vecinos Villa Toesca",2,"El Bosque","C0604"],[-33.50761,-70.67749,"Club de Adulto Mayor Vamos que se Puede",2,"Pedro Aguirre Cerda","C0605"],[-33.5073,-70.61816,"Junta de Vecinos Bernardo O´higgins",2,"San Joaquín","C0606"]];
+const T=['Establecimiento educacional','Educación parvularia','Organización comunitaria','Hogar'];
+const C=['#1f7a5c','#e0a526','#2f6db3','#8a5fa8'];
+const $=id=>document.getElementById(id);
+const st={tipos:new Set([0,1,2,3]),com:'',q:''};
+const map=L.map('map',{zoomControl:true}).setView([-33.45,-70.66],10);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; OpenStreetMap'}).addTo(map);
+const layer=L.layerGroup().addTo(map);
+const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+// chips de tipo
+T.forEach((t,i)=>{const b=document.createElement('button');b.className='chip';b.setAttribute('aria-pressed','true');b.innerHTML='<i style="background:'+C[i]+'"></i>'+t;
+ b.onclick=()=>{st.tipos.has(i)?st.tipos.delete(i):st.tipos.add(i);b.setAttribute('aria-pressed',st.tipos.has(i));draw()};$('flt').appendChild(b)});
+[...new Set(D.map(r=>r[4]))].sort((a,b)=>a.localeCompare(b,'es')).forEach(c=>{const o=document.createElement('option');o.value=o.textContent=c;$('cm').appendChild(o)});
+$('cm').onchange=e=>{st.com=e.target.value;draw()};$('q').oninput=e=>{st.q=norm(e.target.value);draw()};
+function pass(r,skipCom){return st.tipos.has(r[3])&&(skipCom||!st.com||r[4]===st.com)&&(!st.q||norm(r[2]+' '+r[5]).includes(st.q))}
+const markers=new Map();
+function draw(){
+ const f=D.filter(r=>pass(r));layer.clearLayers();markers.clear();
+ f.forEach(r=>{const m=L.circleMarker([r[0],r[1]],{radius:7,color:'#fff',weight:1.5,fillColor:C[r[3]],fillOpacity:.9})
+  .bindPopup('<b>'+esc(r[2])+'</b><br>'+esc(T[r[3]])+'<br>'+esc(r[4])+'<br>Código: '+esc(r[5])).addTo(layer);markers.set(r[5]+r[2],m)});
+ if(f.length&&(st.com||st.q))map.fitBounds(L.latLngBounds(f.map(r=>[r[0],r[1]])).pad(.2),{maxZoom:15});
+ $('k1').textContent=f.length;$('k2').textContent=new Set(f.map(r=>r[4]).filter(c=>c!=='(sin dato)')).size;
+ const n=t=>f.filter(r=>r[3]===t).length;
+ $('k3').textContent=n(0)+n(1);$('k4').textContent=n(2);
+ // dona (sobre filtro de comuna/búsqueda, sin filtro de tipo)
+ const g=D.filter(r=>(!st.com||r[4]===st.com)&&(!st.q||norm(r[2]+' '+r[5]).includes(st.q)));
+ const cnt=T.map((_,i)=>g.filter(r=>r[3]===i).length),tot=g.length||1;let a=0,s=[];
+ cnt.forEach((v,i)=>{s.push(C[i]+' '+a+'% '+(a+=v/tot*100)+'%')});
+ $('dn').style.background='conic-gradient('+s.join(',')+')';
+ $('lg').innerHTML=T.map((t,i)=>'<span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:'+C[i]+';margin-right:6px"></i>'+t+': <b>'+cnt[i]+'</b> ('+Math.round(cnt[i]/tot*100)+'%)</span>').join('');
+ // barras por comuna (respeta tipo y búsqueda, no comuna)
+ const by={};D.filter(r=>pass(r,true)).forEach(r=>by[r[4]]=(by[r[4]]||0)+1);
+ const top=Object.entries(by).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'es')),mx=top.length?top[0][1]:1;
+ $('bars').innerHTML=top.map(([c,v])=>'<div class="bar'+(c===st.com?' on':'')+'" tabindex="0" role="button" data-c="'+esc(c)+'"><span>'+esc(c)+'</span><div><i style="width:'+v/mx*100+'%"></i></div><span>'+v+'</span></div>').join('');
+ $('bars').querySelectorAll('.bar').forEach(el=>{const go=()=>{st.com=st.com===el.dataset.c?'':el.dataset.c;$('cm').value=st.com;draw()};el.onclick=go;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}}});
+ // listado
+ $('cnt').textContent='('+f.length+')';
+ $('ls').innerHTML=f.length?f.sort((a,b)=>a[4].localeCompare(b[4],'es')||a[2].localeCompare(b[2],'es')).map((r,i)=>'<li tabindex="0" data-k="'+esc(r[5]+r[2])+'"><span>'+esc(r[2])+'</span><small>'+esc(r[4])+'</small></li>').join(''):'<li>No hay composteras con estos filtros. Prueba quitar alguno.</li>';
+ $('ls').querySelectorAll('li[data-k]').forEach(el=>{const go=()=>{const m=markers.get(el.dataset.k);if(m){map.setView(m.getLatLng(),15);m.openPopup()}};el.onclick=go;el.onkeydown=e=>{if(e.key==='Enter')go()}});
+}
+draw();
+map.fitBounds(L.latLngBounds(D.map(r=>[r[0],r[1]])).pad(.1));
+</script></body></html>
